@@ -1,2 +1,27 @@
-# embedded-osciloscope
-Dual-processor Wi-Fi oscilloscope and function generator built on the Arduino UNO Q (STM32U585 + Qualcomm Linux), featuring ~5 kSa/s burst ADC acquisition, a 4-bit R-2R ladder DAC, and a live HTML5 Canvas web interface.
+# Wi-Fi Embedded Oscilloscope & Function Generator (Arduino UNO Q)
+
+A browser-based digital oscilloscope and closed-loop waveform generator built on the **Arduino UNO Q**. The system splits real-time analog acquisition and network visualization across the board's dual-processor architecture, streaming live voltage waveforms and signal metrics over Wi-Fi to an HTML5 `<canvas>` dashboard without external display hardware.
+
+![Live Square Wave Capture](images/square_wave_capture.png)
+*(Replace with your live oscilloscope screenshot and 16-level R-2R sine wave capture)*
+
+---
+
+## System Architecture
+
+```text
+┌─────────────────────────────────────┐         ┌──────────────────────────────────────┐
+│      STM32U585 (Zephyr RTOS)        │         │     Qualcomm Linux (Debian/Docker)   │
+│                                     │         │                                      │
+│  • 12-bit ADC burst sampling (A0)   │  RPC    │  • Arduino_RouterBridge client       │
+│  • ~5 kSa/s (100 samples / 20 ms)   │ ◄─────► │  • Voltage scaling & metrics (V_pp,  │
+│  • 4-bit R-2R DAC output (D2–D5)    │ Bridge  │    V_avg, V_max)                     │
+│  • Square-wave test signal (~D3)    │         │  • WebUI HTTP/JSON server (:7000)    │
+└─────────────────────────────────────┘         └──────────────────┬───────────────────┘
+                                                                   │ Wi-Fi
+                                                                   ▼
+                                                ┌──────────────────────────────────────┐
+                                                │        Browser Frontend (Firefox)    │
+                                                │  • HTML5 <canvas> 800×360 grid       │
+                                                │  • Live polling & Pause/Resume       │
+                                                └──────────────────────────────────────┘
