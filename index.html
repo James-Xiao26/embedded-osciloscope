@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>UNO Q Wi-Fi Oscilloscope</title>
+  <style>
+    body { background: #0f172a; color: #e2e8f0; font-family: monospace; text-align: center; margin: 20px; }
+    canvas { background: #020617; border: 2px solid #334155; border-radius: 8px; max-width: 100%; }
+    .metrics { display: flex; justify-content: center; gap: 30px; margin: 15px 0; font-size: 1.1rem; }
+    button { background: #2563eb; color: white; border: none; padding: 8px 18px; border-radius: 5px; cursor: pointer; font-family: monospace; }
+  </style>
+</head>
+<body>
+  <h2>Arduino UNO Q // Wi-Fi Web Oscilloscope (CH1: A0)</h2>
+  <div class="metrics">
+    <span>V_avg: <strong id="vavg">0.000</strong> V</span>
+    <span>V_pp: <strong id="vpp">0.000</strong> V</span>
+    <span>V_max: <strong id="vmax">0.000</strong> V</span>
+    <button id="toggleBtn">Pause</button>
+  </div>
+  <canvas id="scope" width="800" height="360"></canvas>
+
+  <script>
+    const canvas = document.getElementById('scope');
+    const ctx = canvas.getContext('2d');
+    let running = true;
+
+    document.getElementById('toggleBtn').onclick = () => {
+      running = !running;
+      document.getElementById('toggleBtn').innerText = running ? 'Pause' : 'Resume';
+    };
+
+    function drawGrid() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= canvas.width; x += 80) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+      }
+      for (let y = 0; y <= canvas.height; y += 60) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+      }
+    }
+
+    async function updateScope() {
+      if (running) {
+        try {
+          const res = await fetch('/api/waveform');
+          let data = await res.json();
+          if (typeof data === 'string') {
+  data = JSON.parse(data);
+}
+          document.getElementById('vavg').innerText = data.vavg.toFixed(3);
+          document.getElementById('vpp').innerText = data.vpp.toFixed(3);
+          document.getElementById('vmax').innerText = data.vmax.toFixed(3);
+
+          drawGrid();
+          const pts = data.volts;
+          if (pts.length > 1) {
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            pts.forEach((v, idx) => {
+              const x = (idx / (pts.length - 1)) * canvas.width;
+              const y = canvas.height - (v / 3.3) * canvas.height;
+              if (idx === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+          }
+        } catch (e) { console.error(e); }
+      }
+      setTimeout(updateScope, 120);
+    }
+    updateScope();
+  </script>
+</body>
+</html>
