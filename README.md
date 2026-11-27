@@ -4,6 +4,7 @@ A browser-based digital oscilloscope and closed-loop waveform generator built on
 
 ![Live Square Wave Capture](images/square_wave_capture.png)
 *(Replace with your live oscilloscope screenshot and 16-level R-2R sine wave capture)*
+<img width="1346" height="667" alt="image" src="https://github.com/user-attachments/assets/d055ff6c-e97f-4aed-a8c9-35c65e981473" />
 
 ---
 
