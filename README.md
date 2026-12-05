@@ -2,7 +2,8 @@
 
 A closed-loop signal generation and acquisition testbed built on the **Arduino UNO Q** (STM32U585 MCU + Debian Linux MPU). The STM32 synthesizes a 4-bit quantized sine wave via a breadboarded **R-2R resistor ladder DAC** (`1 kΩ` / `2 kΩ`) and samples the analog output back at **~5 kSa/s** (`12-bit` resolution), streaming frames over `Arduino_RouterBridge` to a FastAPI/WebUI backend and an HTML5 Canvas oscilloscope interface.
 
-<img width="1092" height="673" alt="image" src="https://github.com/user-attachments/assets/b7ff0635-7ed4-4246-9e0d-0a79c895faa3" />
+<img width="1091" height="745" alt="image" src="https://github.com/user-attachments/assets/940480fa-b737-49ad-9f37-c4d0b2b12f73" />
+
 
 
 ## System Architecture
