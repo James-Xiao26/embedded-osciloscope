@@ -15,6 +15,19 @@ def get_frame():
   return {"samples": []}
 
 
+def set_config(payload: dict):
+  try:
+    freq = float(payload.get("freq", 156.25))
+    vpp = float(payload.get("vpp", 3.10))
+    wave_type = int(payload.get("type", 0))
+    Bridge.call("set_wave", freq, vpp, wave_type)
+    return {"status": "ok", "freq": freq, "vpp": vpp, "type": wave_type}
+  except Exception as e:
+    print("Config update error:", e)
+    return {"status": "error", "detail": str(e)}
+
+
 ui.expose_api("GET", "/frame", get_frame)
+ui.expose_api("POST", "/config", set_config)
 
 App.run()
