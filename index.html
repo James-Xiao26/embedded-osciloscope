@@ -1,78 +1,206 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <title>UNO Q Wi-Fi Oscilloscope</title>
+  <meta charset="UTF-8" />
+  <title>Arduino UNO Q // Wi-Fi Web Oscilloscope (CH1: A0)</title>
   <style>
-    body { background: #0f172a; color: #e2e8f0; font-family: monospace; text-align: center; margin: 20px; }
-    canvas { background: #020617; border: 2px solid #334155; border-radius: 8px; max-width: 100%; }
-    .metrics { display: flex; justify-content: center; gap: 30px; margin: 15px 0; font-size: 1.1rem; }
-    button { background: #2563eb; color: white; border: none; padding: 8px 18px; border-radius: 5px; cursor: pointer; font-family: monospace; }
+    body {
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px;
+      margin: 0;
+    }
+    h2 {
+      margin: 0 0 14px 0;
+      font-size: 18px;
+      font-family: monospace;
+      letter-spacing: 0.5px;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      margin-bottom: 14px;
+      font-size: 14px;
+      background: #1e293b;
+      padding: 10px 18px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+    }
+    .toolbar span strong { color: #38bdf8; }
+    button {
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.paused { background: #d97706; }
+    canvas {
+      background: #020617;
+      border: 1px solid #334155;
+      border-radius: 8px;
+    }
   </style>
 </head>
 <body>
+
   <h2>Arduino UNO Q // Wi-Fi Web Oscilloscope (CH1: A0)</h2>
-  <div class="metrics">
-    <span>V_avg: <strong id="vavg">0.000</strong> V</span>
-    <span>V_pp: <strong id="vpp">0.000</strong> V</span>
-    <span>V_max: <strong id="vmax">0.000</strong> V</span>
-    <button id="toggleBtn">Pause</button>
+
+  <div class="toolbar">
+    <span>V_avg: <strong id="vAvg">0.000 V</strong></span>
+    <span>V_pp: <strong id="vPp">0.000 V</strong></span>
+    <span>V_max: <strong id="vMax">0.000 V</strong></span>
+    <span>V_min: <strong id="vMin">0.000 V</strong></span>
+    <button id="pauseBtn">Pause</button>
   </div>
-  <canvas id="scope" width="800" height="360"></canvas>
+
+  <canvas id="scope" width="840" height="420"></canvas>
 
   <script>
-    const canvas = document.getElementById('scope');
-    const ctx = canvas.getContext('2d');
-    let running = true;
+    const canvas = document.getElementById("scope");
+    const ctx = canvas.getContext("2d");
+    const pauseBtn = document.getElementById("pauseBtn");
 
-    document.getElementById('toggleBtn').onclick = () => {
-      running = !running;
-      document.getElementById('toggleBtn').innerText = running ? 'Pause' : 'Resume';
-    };
+    // --- Calibration & Acquisition Constants ---
+    const V_REF = 3.3;            // STM32U585 ADC reference (Volts)
+    const ADC_MAX = 4095;         // 12-bit ADC max count
+    const SAMPLE_RATE_HZ = 5000;  // ~5 kSa/s (0.2 ms per sample)
+    const DIVIDER_RATIO = 1.0;    // Set to (R1 + R2) / R2 if using a voltage divider
 
-    function drawGrid() {
+    let paused = false;
+    pauseBtn.addEventListener("click", () => {
+      paused = !paused;
+      pauseBtn.textContent = paused ? "Resume" : "Pause";
+      pauseBtn.classList.toggle("paused", paused);
+    });
+
+    // --- Graph Margins for Axis Labels ---
+    const PAD = { top: 20, right: 24, bottom: 44, left: 68 };
+    const plotW = canvas.width - PAD.left - PAD.right;
+    const plotH = canvas.height - PAD.top - PAD.bottom;
+
+    function adcToVolts(raw) {
+      return (raw / ADC_MAX) * V_REF * DIVIDER_RATIO;
+    }
+
+    function drawScope(samples) {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.strokeStyle = '#1e293b';
-      ctx.lineWidth = 1;
-      for (let x = 0; x <= canvas.width; x += 80) {
-        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+
+      const count = (samples && samples.length > 1) ? samples.length : 100;
+      const maxVolts = V_REF * DIVIDER_RATIO;
+      const totalDurationMs = ((count - 1) / SAMPLE_RATE_HZ) * 1000;
+
+      // 1. Horizontal Grid & Voltage Labels (Y-Axis)
+      const yDivs = 6; // 0.00V to 3.30V in 0.55V steps
+      ctx.font = "12px monospace";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+
+      for (let i = 0; i <= yDivs; i++) {
+        const frac = i / yDivs;
+        const y = PAD.top + plotH - frac * plotH;
+        const volts = frac * maxVolts;
+
+        ctx.strokeStyle = i === 0 ? "#475569" : "#1e293b";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(PAD.left, y);
+        ctx.lineTo(PAD.left + plotW, y);
+        ctx.stroke();
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText(`${volts.toFixed(2)} V`, PAD.left - 8, y);
       }
-      for (let y = 0; y <= canvas.height; y += 60) {
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+
+      // 2. Vertical Grid & Time Labels (X-Axis in ms)
+      const xDivs = 8;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+
+      for (let i = 0; i <= xDivs; i++) {
+        const frac = i / xDivs;
+        const x = PAD.left + frac * plotW;
+        const timeMs = frac * totalDurationMs;
+
+        ctx.strokeStyle = i === 0 ? "#475569" : "#1e293b";
+        ctx.beginPath();
+        ctx.moveTo(x, PAD.top);
+        ctx.lineTo(x, PAD.top + plotH);
+        ctx.stroke();
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText(`${timeMs.toFixed(1)} ms`, x, PAD.top + plotH + 8);
       }
+
+      // 3. Axis Titles
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "bold 12px system-ui, sans-serif";
+      ctx.fillText("Time (ms)", PAD.left + plotW / 2, canvas.height - 16);
+
+      ctx.save();
+      ctx.translate(16, PAD.top + plotH / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText("Voltage (V)", 0, 0);
+      ctx.restore();
+
+      // 4. Plot Waveform Trace
+      if (!samples || samples.length < 2) return;
+
+      let minV = Infinity;
+      let maxV = -Infinity;
+      let sumV = 0;
+
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+
+      samples.forEach((raw, idx) => {
+        const v = adcToVolts(raw);
+        if (v < minV) minV = v;
+        if (v > maxV) maxV = v;
+        sumV += v;
+
+        const x = PAD.left + (idx / (samples.length - 1)) * plotW;
+        const y = PAD.top + plotH - (v / maxVolts) * plotH;
+
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // 5. Update Live Readouts
+      const avgV = sumV / samples.length;
+      document.getElementById("vAvg").textContent = `${avgV.toFixed(3)} V`;
+      document.getElementById("vMax").textContent = `${maxV.toFixed(3)} V`;
+      document.getElementById("vMin").textContent = `${minV.toFixed(3)} V`;
+      document.getElementById("vPp").textContent = `${(maxV - minV).toFixed(3)} V`;
     }
 
-    async function updateScope() {
-      if (running) {
+    async function pollScope() {
+      if (!paused) {
         try {
-          const res = await fetch('/api/waveform');
-          let data = await res.json();
-          if (typeof data === 'string') {
-  data = JSON.parse(data);
-}
-          document.getElementById('vavg').innerText = data.vavg.toFixed(3);
-          document.getElementById('vpp').innerText = data.vpp.toFixed(3);
-          document.getElementById('vmax').innerText = data.vmax.toFixed(3);
-
-          drawGrid();
-          const pts = data.volts;
-          if (pts.length > 1) {
-            ctx.strokeStyle = '#38bdf8';
-            ctx.lineWidth = 2.5;
-            ctx.beginPath();
-            pts.forEach((v, idx) => {
-              const x = (idx / (pts.length - 1)) * canvas.width;
-              const y = canvas.height - (v / 3.3) * canvas.height;
-              if (idx === 0) ctx.moveTo(x, y);
-              else ctx.lineTo(x, y);
-            });
-            ctx.stroke();
+          const res = await fetch("/frame");
+          const data = await res.json();
+          if (data.samples && data.samples.length > 1) {
+            drawScope(data.samples);
           }
-        } catch (e) { console.error(e); }
+        } catch (err) {
+          console.error("Frame fetch error:", err);
+        }
       }
-      setTimeout(updateScope, 120);
+      setTimeout(pollScope, 50);
     }
-    updateScope();
+
+    // Draw labeled grid immediately on load, then start polling
+    drawScope(null);
+    pollScope();
   </script>
 </body>
 </html>
